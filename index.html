@@ -115,8 +115,13 @@
       <div class="seg" id="segSpecies" role="group" aria-label="Fischart">
         <button data-f="all" aria-pressed="true">Alle</button><button data-f="Barsch" aria-pressed="false">Barsch</button><button data-f="Döbel" aria-pressed="false">Döbel</button><button data-f="other" aria-pressed="false">Andere</button>
       </div>
+      <div class="seg" id="segLayer" role="group" aria-label="Ebenen">
+        <button data-l="both" aria-pressed="true">Alles</button><button data-l="catch" aria-pressed="false">Fangplätze</button><button data-l="plan" aria-pressed="false">Planung</button>
+      </div>
+      <button class="btn small" id="btnPlanAdd" aria-pressed="false">+ Stelle planen</button>
     </div>
-    <div id="map" role="region" aria-label="Karte mit Fangplätzen"></div>
+    <p class="hint" id="planHint">Lange auf die Karte drücken oder „+ Stelle planen“ antippen, um eine Stelle zu markieren, an der du angeln willst.</p>
+    <div id="map" role="region" aria-label="Karte mit Fangplätzen und geplanten Stellen"></div>
     <div class="legend">
       <span><i style="background:var(--accent-soft)"></i>Ø unter 18 cm</span>
       <span><i style="background:var(--accent-mid)"></i>18–25 cm</span>
@@ -124,7 +129,41 @@
       <span><i style="border:2px dashed var(--miss)"></i>Fehlbiss</span>
       <span><i style="border:2px solid var(--empty);background:var(--panel)"></i>ohne Fang</span>
     </div>
+    <div class="legend" id="planLegend"></div>
+
+    <div class="card hidden" id="planCard">
+      <div class="row-between"><h2 id="planTitle">Neue Stelle</h2><button class="btn small" id="btnPlanClose">Schließen</button></div>
+      <p class="hint"><span id="planLoc"></span> · <button class="linkbtn" id="btnPlanCopy">Koordinaten kopieren</button></p>
+      <p class="hint" id="planLook"></p>
+      <div class="grid2">
+        <label for="p-name">Name<input id="p-name" placeholder="z. B. Hafenbecken Nordseite" autocomplete="off"></label>
+        <label for="p-water">Gewässer<input id="p-water" list="waterList" autocomplete="off"></label>
+        <label for="p-country">Land<select id="p-country"><option>DE</option><option>NL</option><option>DK</option><option>SE</option><option>NO</option></select></label>
+        <label for="p-target">Zielfisch<input id="p-target" list="speciesList" autocomplete="off"></label>
+      </div>
+      <label for="p-permit">Erlaubnis<select id="p-permit"></select></label>
+      <div class="permit" id="planPermitBox">
+        <p id="planInfo"></p>
+        <div class="btns">
+          <a class="btn small" id="planVis" href="https://www.visplanner.nl/" target="_blank" rel="noopener">Im VISplanner prüfen</a>
+          <a class="btn small" id="planRoute" href="#" target="_blank" rel="noopener">Route</a>
+        </div>
+        <p class="hint" id="planChecked"></p>
+      </div>
+      <label for="p-notes">Regeln und Notizen<textarea id="p-notes" placeholder="z. B. nur Kunstköder, kein Nachtangeln, Parken am Deich"></textarea></label>
+      <div class="btns">
+        <button class="btn primary" id="btnPlanSave">Speichern</button>
+        <button class="btn" id="btnPlanSpot">Als Spot übernehmen</button>
+        <button class="btn danger" id="btnPlanDel">Löschen</button>
+      </div>
+      <div id="planMsg" class="msg hidden"></div>
+    </div>
+
     <div class="card"><div id="spotDetail"><p class="hint">Tippe auf einen Punkt.</p></div></div>
+    <div class="card">
+      <h2>Geplante Stellen</h2>
+      <div class="tblwrap"><table class="stackm"><thead><tr><th>Stelle</th><th>Erlaubnis</th><th>Zielfisch</th><th class="n">Entfernung</th></tr></thead><tbody id="planBody"></tbody></table></div>
+    </div>
     <div class="card">
       <h2>Spots nach Erfolg</h2>
       <div class="tblwrap"><table><thead><tr><th>Spot</th><th>Abschnitt</th><th class="n">Fische</th><th class="n">Ø cm</th><th class="n">Max</th><th class="n">Fehlb.</th><th class="n">Tiefe</th></tr></thead><tbody id="spotBody"></tbody></table></div>
@@ -203,7 +242,7 @@
       <h2>Tackle</h2>
       <div class="tblwrap"><table><thead><tr><th>Code</th><th>Kombo</th></tr></thead><tbody id="tackleBody"></tbody></table></div>
     </div>
-    <p class="hint">Wetter: Open-Meteo (Modelldaten, stündlich). Karte: © OpenStreetMap-Mitwirkende.</p>
+    <p class="hint">Wetter: Open-Meteo (Modelldaten, stündlich). Karte und Gewässernamen: © OpenStreetMap-Mitwirkende. Satellitenbild: Esri. Ob du mit dem VISpas angeln darfst, zeigt verbindlich nur der VISplanner von Sportvisserij Nederland.</p>
   </section>
 </main>
 
@@ -219,6 +258,7 @@
 <datalist id="speciesList"><option>Barsch</option><option>Zander</option><option>Hecht</option><option>Döbel</option><option>Äsche</option><option>Forelle</option><option>Rapfen</option><option>Aland</option><option>Meerforelle</option><option>Dorsch</option><option>Wels</option></datalist>
 <datalist id="rigList"><option>Jigkopf</option><option>Drop-Shot</option><option>Texas-Rig</option><option>Carolina-Rig</option><option>Ned-Rig</option><option>Free-Rig</option><option>Chatterbait</option><option>Hardbait</option><option>Spinner</option></datalist>
 <datalist id="lureList"></datalist>
+<datalist id="waterList"></datalist>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>

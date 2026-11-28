@@ -1,5 +1,5 @@
 /* Fangbuch Service Worker: App offline verfügbar, Kartenkacheln zwischenspeichern, Daten- und Wetterabrufe immer live */
-const VERSION = "fb-v8";
+const VERSION = "fb-v9";
 const SHELL = ["./", "index.html", "style.css", "core.js", "app.js", "predict.js", "config.js", "manifest.webmanifest", "icons/icon-192.png", "img/titelbild.jpg"];
 const CDN = [
   "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css",
@@ -18,8 +18,8 @@ self.addEventListener("activate", e => {
 self.addEventListener("fetch", e => {
   const u = new URL(e.request.url);
   if (e.request.method !== "GET") return;
-  if (u.hostname.endsWith("supabase.co") || u.hostname.includes("open-meteo.com")) return; // immer live
-  if (u.hostname === "tile.openstreetmap.org") {
+  if (u.hostname.endsWith("supabase.co") || u.hostname.includes("open-meteo.com") || u.hostname.includes("overpass-api.de") || u.hostname.includes("nominatim.openstreetmap.org")) return; // immer live
+  if (u.hostname === "tile.openstreetmap.org" || u.hostname === "server.arcgisonline.com") {
     e.respondWith(caches.open("fb-tiles").then(async c => {
       const hit = await c.match(e.request);
       const net = fetch(e.request).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; }).catch(() => hit);

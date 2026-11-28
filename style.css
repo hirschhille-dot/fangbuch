@@ -116,3 +116,21 @@ a{color:var(--accent)}
 @media (min-width:988px){.hero{margin-left:0;margin-right:0;border-radius:0 0 12px 12px}}
 .leaflet-popup-content{font-family:var(--body);font-size:13px}
 @media (prefers-reduced-motion:reduce){*{transition:none !important;animation:none !important}}
+/* Planung: Erlaubnis-Farben, Rauten auf der Karte */
+:root{--p-offen:#8b9895;--p-vispas:#1f9d55;--p-karte:#1e6fd9;--p-kein:#e07800;--p-verboten:#b3261e}
+@media (prefers-color-scheme: dark){:root{--p-offen:#7d8b88;--p-vispas:#3cc479;--p-karte:#5a9bf0;--p-kein:#f3a03c;--p-verboten:#f0675a}}
+.p-offen{--pc:var(--p-offen)}.p-vispas{--pc:var(--p-vispas)}.p-karte{--pc:var(--p-karte)}.p-kein{--pc:var(--p-kein)}.p-verboten{--pc:var(--p-verboten)}
+.pinwrap{background:none;border:0}
+.pin{position:relative;display:block;width:18px;height:18px;margin:5px;transform:rotate(45deg);background:var(--pc);border:2.5px solid #fff;border-radius:4px;box-shadow:0 1px 4px rgba(0,0,0,.45)}
+.pin.p-verboten::after,.pin.p-kein::after{content:"";position:absolute;left:50%;top:15%;bottom:15%;width:2px;margin-left:-1px;background:#fff}
+.pin.sel{width:22px;height:22px;margin:3px;outline:3px solid var(--ink);outline-offset:1px}
+.legend i.pin-l{border-radius:3px;transform:rotate(45deg) scale(.85);background:var(--pc)}
+#map.placing{cursor:crosshair;outline:3px solid var(--accent);outline-offset:-3px}
+.permit{border-left:4px solid var(--pc);background:var(--water);border-radius:8px;padding:10px 12px;display:grid;gap:8px}
+.permit p{margin:0;font-size:14px}
+a.btn{text-decoration:none}
+.chip.pc{border-color:var(--pc);color:var(--pc);font-weight:600;white-space:nowrap}
+td small{display:block;color:var(--muted);font-size:12.5px}
+.linkbtn{font:inherit;font-size:13px;background:none;border:0;padding:0;color:var(--accent);text-decoration:underline;cursor:pointer}
+#btnPlanAdd[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.leaflet-control-layers{font:14px var(--body)}

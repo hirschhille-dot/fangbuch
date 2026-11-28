@@ -9,20 +9,29 @@
   function show(el, text, err) { el.textContent = text; el.classList.remove("hidden"); el.classList.toggle("err", !!err); }
 
   /* ================= Speicher ================= */
-  const TABLES = ["spots", "sessions", "catches"];
+  const TABLES = ["spots", "sessions", "catches", "plans"];
   const COLS = {
     spots: ["id", "lat", "lon", "country", "water", "zone", "depth", "struct", "notes"],
+    plans: ["id", "lat", "lon", "country", "water", "place", "name", "permit", "checked", "target", "notes", "created"],
     sessions: ["id", "date", "start_time", "end_time", "spots", "country", "live", "attempts", "note", "weather", "extra_misses", "lat", "lon"],
     catches: ["id", "session", "date", "time", "spot", "country", "lat", "lon", "result", "species", "cm", "lure", "size", "color", "weight", "rig", "setup", "retrieve", "tempo", "bite",
       "water_temp", "air_temp", "pressure", "pressure_trend", "humidity", "wind_speed", "wind_dir", "wind_gust", "cloud_cover", "precip", "weather_code", "weather_status", "weather_src",
       "sunset", "light", "moon", "moon_ill", "release", "capture", "notes", "raw", "lure_type", "lure_action", "color_class", "clarity"]
   };
-  const LS = { data: "fb.data.v1", queue: "fb.queue.v1", synced: "fb.syncedUser", newcols: "fb.newcolsMissing" };
+  const LS = { data: "fb.data.v1", queue: "fb.queue.v1", synced: "fb.syncedUser", newcols: "fb.newcolsMissing", plans: "fb.plansMissing" };
+  /* Tabelle „plans“ (geplante Stellen). Fehlt sie in Supabase noch, bleiben die Stellen lokal und werden später hochgeladen. */
+  let plansMissing = localStorage.getItem(LS.plans) === "1";
+  const isMissingTable = e => { const m = String((e && e.message) || ""); return /plans/.test(m) && /does not exist|could not find|schema cache/i.test(m); };
+  function setPlansMissing(v) {
+    plansMissing = v;
+    if (v) { localStorage.setItem(LS.plans, "1"); banner("Hinweis: In Supabase fehlt noch die Tabelle für geplante Stellen. Führe einmal supabase/update-planung.sql aus. Bis dahin bleiben sie nur auf diesem Gerät.", true); }
+    else localStorage.removeItem(LS.plans);
+  }
   /* Neue Spalten (Vorhersage). Fehlen sie in Supabase noch, wird ohne sie synchronisiert und später nachgeholt. */
   const NEWCOLS = { catches: ["lure_type", "lure_action", "color_class", "clarity"] };
   let newColsMissing = localStorage.getItem(LS.newcols) === "1";
   const strip = (t, o) => { if (newColsMissing && NEWCOLS[t]) NEWCOLS[t].forEach(k => delete o[k]); return o; };
-  let D = { spots: [], sessions: [], catches: [] }, Q = [];
+  let D = { spots: [], sessions: [], catches: [], plans: [] }, Q = [];
   let SB = null, USER = null, flushing = false;
   try { const x = JSON.parse(localStorage.getItem(LS.data)); if (x) D = Object.assign(D, x); } catch (e) { }
   try { Q = JSON.parse(localStorage.getItem(LS.queue)) || []; } catch (e) { Q = []; }
@@ -38,8 +47,8 @@
   async function flush() {
     if (!SB || !USER || !navigator.onLine || flushing) { setSync(); return; }
     flushing = true; setSync();
-    while (Q.length) {
-      const q = Q[0];
+    while (true) {
+      const q = Q.find(x => !(x.t === "plans" && plansMissing)); if (!q) break;
       try {
         if (q.op === "up") {
           const row = D[q.t].find(r => r.id === q.id);
@@ -50,10 +59,15 @@
               banner("Hinweis: In Supabase fehlen die neuen Spalten für die Vorhersage. Führe einmal supabase/update-vorhersage.sql aus. Bis dahin bleiben die neuen Felder nur auf diesem Gerät.", true);
               ({ error } = await SB.from(q.t).upsert(strip(q.t, { ...clean(q.t, row), user_id: USER.id }), { onConflict: "user_id,id" }));
             }
+            if (error && q.t === "plans" && isMissingTable(error)) { setPlansMissing(true); continue; }
             if (error) throw error;
           }
-        } else { const { error } = await SB.from(q.t).delete().eq("id", q.id); if (error) throw error; }
-        Q.shift(); saveLocal();
+        } else {
+          const { error } = await SB.from(q.t).delete().eq("id", q.id);
+          if (error && q.t === "plans" && isMissingTable(error)) { setPlansMissing(true); continue; }
+          if (error) throw error;
+        }
+        Q.splice(Q.indexOf(q), 1); saveLocal();
       } catch (e) { flushing = false; setSync("Sync-Fehler: " + (e.message || e)); return; }
     }
     flushing = false; setSync();
@@ -62,7 +76,9 @@
     if (!SB || !USER || !navigator.onLine) return;
     for (const t of TABLES) {
       const { data, error } = await SB.from(t).select("*");
+      if (error && t === "plans" && isMissingTable(error)) { if (!plansMissing) setPlansMissing(true); continue; }
       if (error) { setSync("Laden fehlgeschlagen: " + error.message); return; }
+      if (t === "plans" && plansMissing) { setPlansMissing(false); D.plans.forEach(r => enqueue("plans", "up", r.id)); }
       const pending = new Set(Q.filter(q => q.t === t).map(q => q.id));
       const local = D[t].filter(r => pending.has(r.id));
       const deleted = new Set(Q.filter(q => q.t === t && q.op === "del").map(q => q.id));
@@ -130,7 +146,7 @@
     else show($("authMsg"), "Konto angelegt. Bestätige den Link in der E-Mail und melde dich dann hier an.");
   });
   $("btnLogout").addEventListener("click", async () => { if (SB) await SB.auth.signOut(); onUser(null); });
-  $("btnSync").addEventListener("click", async () => { await flush(); await pull(); banner("Synchronisiert."); });
+  $("btnSync").addEventListener("click", async () => { await flush(); await pull(); await flush(); banner("Synchronisiert."); });
   window.addEventListener("online", () => { flush().then(pull).then(backfill); });
   window.addEventListener("offline", () => setSync());
 
@@ -318,7 +334,7 @@
     if (!$("f-setup").options.length) { $("f-setup").innerHTML = `<option value=""></option>` + F.TACKLE.map(t => `<option value="${t[0]}">${t[0]} – ${esc(t[1].split(" · ")[0])}</option>`).join(""); $("f-setup").value = lastSetup(); }
     const lures = [...new Set(D.catches.map(c => c.lure).filter(Boolean))].sort();
     $("lureList").innerHTML = lures.map(l => `<option>${esc(l)}</option>`).join("");
-    const cs = [...new Set(D.spots.map(s => s.country || "DE"))].sort();
+    const cs = [...new Set(D.spots.concat(D.plans).map(s => s.country || "DE"))].sort();
     const seg = ["all", ...cs].map(c => `<button data-c="${c}" aria-pressed="${country === c}">${c === "all" ? "Alle Länder" : c}</button>`).join("");
     for (const id of ["segCountry", "segCountry2"]) if ($(id).innerHTML !== seg) { $(id).innerHTML = seg; $(id).querySelectorAll("button").forEach(b => b.addEventListener("click", () => { country = b.dataset.c; selected = null; render(); fitMap(); })); }
   }
@@ -354,19 +370,158 @@
   function ensureMap() {
     if (MAP || !window.L) return;
     MAP = L.map("map", { zoomControl: true }).setView([52.148, 9.94], 13);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap-Mitwirkende" }).addTo(MAP);
-    LAYER = L.layerGroup().addTo(MAP); renderMap(); fitMap();
+    const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap-Mitwirkende" }).addTo(MAP);
+    const sat = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: "Bild © Esri, Maxar, Earthstar Geographics" });
+    L.control.layers({ "Karte": osm, "Satellit": sat }, null, { position: "topright" }).addTo(MAP);
+    LAYER = L.layerGroup().addTo(MAP); PLAYER = L.layerGroup().addTo(MAP);
+    MAP.on("contextmenu", e => { setAddMode(false); openPlan(null, e.latlng); });
+    MAP.on("click", e => { if (addMode) { setAddMode(false); openPlan(null, e.latlng); } });
+    renderMap(); fitMap(); drawDraft();
   }
-  function fitMap() { if (!MAP) return; const pts = D.spots.filter(inC).map(s => [s.lat, s.lon]); if (pts.length) MAP.fitBounds(pts, { padding: [30, 30], maxZoom: 16 }); }
+  function fitMap() {
+    if (!MAP) return;
+    const pts = (layerMode === "plan" ? [] : D.spots.filter(inC)).concat(layerMode === "catch" ? [] : D.plans.filter(inC)).map(s => [s.lat, s.lon]);
+    if (pts.length) MAP.fitBounds(pts, { padding: [30, 30], maxZoom: 16 });
+  }
+
+  /* ================= Planung: Stellen, an denen du angeln willst ================= */
+  const PERMITS = [["offen", "Noch nicht geprüft"], ["vispas", "Erlaubt mit VISpas"], ["karte", "Erlaubt mit Karte/Schein"], ["kein", "Nicht mit VISpas erlaubt"], ["verboten", "Angeln verboten"]];
+  const permitLabel = v => (PERMITS.find(p => p[0] === v) || PERMITS[0])[1];
+  const PERMIT_INFO = {
+    NL: "In den Niederlanden darfst du mit dem VISpas nur an Gewässern auf den Lijsten van VISwateren angeln. Im VISplanner heißt grün: mit deinem VISpas erlaubt, rot oder orange: nicht. Achte dort auch auf Sonderregeln wie Nachtangeln oder eine dritte Rute.",
+    DE: "In Deutschland brauchst du je Gewässer eine eigene Erlaubnis (Vereins- oder Gastkarte) plus Fischereischein. Der VISpas gilt hier nicht.",
+    DK: "In Dänemark brauchst du den staatlichen Angelschein (Fisketegn), an vielen Seen und Auen zusätzlich eine Tageskarte. Der VISpas gilt hier nicht."
+  };
+  $("p-permit").innerHTML = PERMITS.map(p => `<option value="${p[0]}">${p[1]}</option>`).join("");
+  $("planLegend").innerHTML = PERMITS.map(p => `<span><i class="pin-l p-${p[0]}"></i>${p[1]}</span>`).join("");
+  let PLAYER = null, DRAFT = null, planEdit = null, addMode = false, layerMode = "both", lookTok = 0;
+  const staleCheck = p => p && p.checked && p.permit !== "offen" && p.checked.slice(0, 4) < F.todayISO().slice(0, 4);
+  function planIcon(permit, sel) { return L.divIcon({ className: "pinwrap", html: `<span class="pin p-${permit || "offen"}${sel ? " sel" : ""}"></span>`, iconSize: [28, 28], iconAnchor: [14, 14] }); }
+  function setAddMode(v) {
+    addMode = v; $("btnPlanAdd").setAttribute("aria-pressed", v);
+    $("planHint").textContent = v ? "Tippe jetzt auf die Stelle, an der du angeln willst." : "Lange auf die Karte drücken oder „+ Stelle planen“ antippen, um eine Stelle zu markieren, an der du angeln willst.";
+    if (MAP) MAP.getContainer().classList.toggle("placing", v);
+  }
+  $("btnPlanAdd").addEventListener("click", () => setAddMode(!addMode));
+  document.querySelectorAll("#segLayer button").forEach(b => b.addEventListener("click", () => setLayer(b.dataset.l)));
+  function setLayer(l) { layerMode = l; document.querySelectorAll("#segLayer button").forEach(x => x.setAttribute("aria-pressed", x.dataset.l === l)); renderMap(); }
+
+  function openPlan(id, ll) {
+    const p = id ? D.plans.find(x => x.id === id) : null;
+    if (!p && !ll) return;
+    const near = !p ? F.nearestSpot(D.spots.concat(D.plans), { lat: ll.lat, lon: ll.lng }) : null;
+    planEdit = { id: p ? p.id : null, lat: p ? p.lat : +ll.lat.toFixed(6), lon: p ? p.lon : +ll.lng.toFixed(6), place: p ? p.place || "" : "" };
+    $("p-name").value = p ? p.name || "" : ""; $("p-water").value = p ? p.water || "" : ""; delete $("p-water").dataset.user;
+    setCountry(p ? p.country : (country !== "all" ? country : (near && near.d < 50000 ? near.spot.country : "DE")) || "DE");
+    $("p-permit").value = p ? p.permit || "offen" : "offen"; $("p-target").value = p ? p.target || "" : ""; $("p-notes").value = p ? p.notes || "" : "";
+    $("planTitle").textContent = p ? (p.name || p.id) : "Neue Stelle";
+    $("btnPlanDel").classList.toggle("hidden", !p); $("btnPlanSpot").classList.toggle("hidden", !p);
+    $("planMsg").classList.add("hidden"); $("planLook").textContent = ""; $("waterList").innerHTML = "";
+    $("planCard").classList.remove("hidden");
+    if (layerMode === "catch") setLayer("both"); else renderMap();
+    drawDraft(); updatePlanInfo();
+    if (!p) lookup();
+    $("planCard").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+  function closePlan() { planEdit = null; lookTok++; $("planCard").classList.add("hidden"); drawDraft(); renderMap(); }
+  function setCountry(cc) {
+    if (![...$("p-country").options].some(o => o.value === cc)) $("p-country").insertAdjacentHTML("beforeend", `<option>${esc(cc)}</option>`);
+    $("p-country").value = cc;
+  }
+  function drawDraft() {
+    if (DRAFT) { DRAFT.remove(); DRAFT = null; }
+    if (!planEdit || !MAP) return;
+    DRAFT = L.marker([planEdit.lat, planEdit.lon], { icon: planIcon($("p-permit").value, true), draggable: true, zIndexOffset: 1000, title: "Zum Verschieben ziehen" }).addTo(MAP);
+    DRAFT.on("dragend", () => { const g = DRAFT.getLatLng(); planEdit.lat = +g.lat.toFixed(6); planEdit.lon = +g.lng.toFixed(6); updatePlanInfo(); lookup(); });
+    if (!MAP.getBounds().contains([planEdit.lat, planEdit.lon])) MAP.setView([planEdit.lat, planEdit.lon], Math.max(MAP.getZoom(), 15));
+  }
+  async function lookup() {
+    if (!planEdit) return;
+    const tok = ++lookTok, { lat, lon } = planEdit;
+    $("planLook").textContent = navigator.onLine ? "Suche Gewässer …" : "Offline: Gewässer bitte selbst eintragen.";
+    if (!navigator.onLine) return;
+    let r; try { r = await F.lookupWater(lat, lon); } catch (e) { r = { waters: [], error: true }; }
+    if (tok !== lookTok || !planEdit) return;
+    if (r.place) planEdit.place = r.place;
+    if (r.country && !planEdit.id) setCountry(r.country);
+    $("waterList").innerHTML = r.waters.map(w => `<option>${esc(w)}</option>`).join("");
+    if (!$("p-water").dataset.user && (r.waters.length || !planEdit.id)) $("p-water").value = r.waters[0] || "";
+    $("planLook").textContent = r.error ? "Gewässersuche gerade nicht erreichbar. Trag das Gewässer selbst ein." : !r.waters.length ? "Kein benanntes Gewässer in der Nähe gefunden." : r.waters.length > 1 ? "In der Nähe: " + r.waters.join(", ") : "";
+    updatePlanInfo();
+  }
+  function updatePlanInfo() {
+    if (!planEdit) return;
+    const cc = $("p-country").value, p = planEdit.id ? D.plans.find(x => x.id === planEdit.id) : null;
+    $("planLoc").textContent = `${planEdit.lat.toFixed(5)}, ${planEdit.lon.toFixed(5)}${planEdit.place ? " · " + planEdit.place : ""}`;
+    $("planRoute").href = `https://www.google.com/maps/dir/?api=1&destination=${planEdit.lat},${planEdit.lon}`;
+    $("planVis").classList.toggle("hidden", cc !== "NL");
+    $("planInfo").textContent = PERMIT_INFO[cc] || "Prüf vor dem Angeln, welche Erlaubnis für dieses Gewässer gilt.";
+    $("planPermitBox").className = "permit p-" + $("p-permit").value;
+    const local = plansMissing && USER ? " Gespeichert nur auf diesem Gerät, bis die Tabelle in Supabase angelegt ist." : "";
+    $("planChecked").textContent = (p && p.checked && p.permit !== "offen" ? `Erlaubnis zuletzt geprüft am ${dDE(p.checked)}.${staleCheck(p) ? " Die Gewässerlisten gelten pro Jahr, bitte neu prüfen." : ""}` : "") + local;
+  }
+  $("p-water").addEventListener("input", () => $("p-water").dataset.user = "1");
+  $("p-country").addEventListener("change", updatePlanInfo);
+  $("p-permit").addEventListener("change", () => { updatePlanInfo(); if (DRAFT) DRAFT.setIcon(planIcon($("p-permit").value, true)); });
+  $("btnPlanClose").addEventListener("click", closePlan);
+  $("btnPlanCopy").addEventListener("click", async () => {
+    if (!planEdit) return; const t = planEdit.lat.toFixed(6) + ", " + planEdit.lon.toFixed(6);
+    try { await navigator.clipboard.writeText(t); show($("planMsg"), "Koordinaten kopiert: " + t); } catch (e) { show($("planMsg"), t); }
+  });
+  $("btnPlanSave").addEventListener("click", () => {
+    if (!planEdit) return;
+    const old = planEdit.id ? D.plans.find(x => x.id === planEdit.id) : null, permit = $("p-permit").value;
+    const row = {
+      id: old ? old.id : nextId("plans", "P", 3), lat: planEdit.lat, lon: planEdit.lon, country: $("p-country").value, water: $("p-water").value.trim(), place: planEdit.place || "",
+      name: $("p-name").value.trim(), permit, target: $("p-target").value.trim(), notes: $("p-notes").value.trim(),
+      checked: permit === "offen" ? null : (old && old.permit === permit && old.checked ? old.checked : F.todayISO()), created: old && old.created ? old.created : F.todayISO()
+    };
+    planEdit.id = row.id; put("plans", row);
+    $("planTitle").textContent = row.name || row.id; $("btnPlanDel").classList.remove("hidden"); $("btnPlanSpot").classList.remove("hidden");
+    updatePlanInfo(); show($("planMsg"), `${row.id} gespeichert: ${permitLabel(permit)}.`);
+  });
+  $("btnPlanDel").addEventListener("click", () => {
+    if (!planEdit || !planEdit.id || !confirm((($("p-name").value.trim()) || planEdit.id) + " wirklich löschen?")) return;
+    const id = planEdit.id; closePlan(); del("plans", id); banner("Geplante Stelle gelöscht.");
+  });
+  $("btnPlanSpot").addEventListener("click", () => {
+    const p = planEdit && D.plans.find(x => x.id === planEdit.id); if (!p) return;
+    const n = F.nearestSpot(D.spots, p);
+    if (n && n.d <= 30) return show($("planMsg"), `Hier gibt es schon den Spot ${n.spot.id} (${Math.round(n.d)} m entfernt).`);
+    const sid = nextSpotId(p.country || "DE");
+    put("spots", { id: sid, lat: p.lat, lon: p.lon, country: p.country || "DE", water: p.water || "", zone: p.name || "Neu", depth: null, struct: "", notes: p.notes || "" });
+    show($("planMsg"), `Spot ${sid} angelegt. Wenn du dort „Session starten“ tippst, wird er automatisch erkannt.`);
+  });
+  function renderPlans() {
+    const order = { vispas: 0, karte: 1, offen: 2, kein: 3, verboten: 4 };
+    const ps = D.plans.filter(inC).map(p => ({ p, d: lastPos ? F.dist(lastPos, p) : null }))
+      .sort((a, b) => (a.d != null && b.d != null ? a.d - b.d : 0) || (order[a.p.permit] ?? 2) - (order[b.p.permit] ?? 2) || (a.p.name || a.p.id).localeCompare(b.p.name || b.p.id));
+    $("planBody").innerHTML = ps.map(({ p, d }) => `<tr class="row" data-id="${esc(p.id)}"><td><b>${esc(p.name || p.id)}</b><small>${esc([p.water, p.place, p.country].filter(Boolean).join(" · "))}</small></td>` +
+      `<td><span class="chip pc p-${esc(p.permit || "offen")}">${esc(permitLabel(p.permit))}</span>${staleCheck(p) ? ' <span class="chip warn">neu prüfen</span>' : ""}</td><td>${esc(p.target || "")}</td>` +
+      `<td class="n">${d == null ? "–" : d < 1000 ? Math.round(d) + " m" : fmt(d / 1000) + " km"}</td></tr>`).join("") ||
+      `<tr><td colspan="4" class="hint">Noch keine Stelle geplant. Drück lange auf die Karte, um eine anzulegen.</td></tr>`;
+    $("planBody").querySelectorAll("tr.row").forEach(tr => tr.addEventListener("click", () => { const p = D.plans.find(x => x.id === tr.dataset.id); if (MAP && p) MAP.setView([p.lat, p.lon], 16); openPlan(tr.dataset.id); }));
+  }
+  function renderPlanLayer() {
+    if (!MAP) return; PLAYER.clearLayers();
+    if (layerMode === "catch") return;
+    D.plans.filter(inC).forEach(p => {
+      if (planEdit && planEdit.id === p.id) return;
+      L.marker([p.lat, p.lon], { icon: planIcon(p.permit), title: p.name || p.id }).addTo(PLAYER)
+        .bindTooltip(`${esc(p.name || p.id)}: ${esc(permitLabel(p.permit))}`, { direction: "top", offset: [0, -10] })
+        .on("click", () => { setAddMode(false); openPlan(p.id); });
+    });
+  }
   function renderMap() {
+    renderPlans();
     const list = D.spots.filter(inC).map(s => ({ s, st: spotStats(s) })).sort((a, b) => b.st.n - a.st.n || (b.st.avg || 0) - (a.st.avg || 0) || b.st.miss - a.st.miss);
     const maxN = Math.max(1, ...list.map(x => x.st.n));
     $("spotBody").innerHTML = list.map(({ s, st }) => `<tr class="row" data-id="${esc(s.id)}"><td><b>${esc(s.id)}</b></td><td>${esc(s.zone || "")}</td><td class="n"><span class="bar" style="width:${st.n / maxN * 36}px"></span>${st.n}</td><td class="n">${fmt(st.avg)}</td><td class="n">${st.max ?? "–"}</td><td class="n">${st.miss || "–"}</td><td class="n">${s.depth != null ? fmt(s.depth) + " m" : "–"}</td></tr>`).join("");
     $("spotBody").querySelectorAll("tr").forEach(tr => tr.addEventListener("click", () => { selected = tr.dataset.id; const s = spotById(selected); if (MAP && s) MAP.setView([s.lat, s.lon], 17); renderDetail(); }));
     renderDetail();
     if (!MAP) return;
-    LAYER.clearLayers();
-    list.slice().reverse().forEach(({ s, st }) => {
+    LAYER.clearLayers(); renderPlanLayer();
+    if (layerMode !== "plan") list.slice().reverse().forEach(({ s, st }) => {
       const r = st.n ? 7 + 5 * Math.sqrt(st.n) : 6;
       if (st.miss) L.circleMarker([s.lat, s.lon], { radius: r + 4, color: css("--miss"), weight: 2, dashArray: "4 4", fill: false, interactive: false }).addTo(LAYER);
       const m = L.circleMarker([s.lat, s.lon], { radius: r, color: st.n ? "#ffffff" : css("--empty"), weight: 2, fillColor: colorFor(st.avg), fillOpacity: st.n ? 0.95 : 1 }).addTo(LAYER);
@@ -448,7 +603,9 @@
       Bisse: D.catches.filter(c => c.session === s.id).length + (s.extra_misses || 0), Fische: D.catches.filter(c => c.session === s.id && c.result === "Gelandet").length, "Wetter Start": s.weather ? F.wxSummary(s.weather) : "", "Versuche ohne Biss": (s.attempts || []).map(a => a.text).join("; "), Notiz: s.note || "" }));
     const pR = D.spots.slice().sort((a, b) => a.id.localeCompare(b.id)).map(s => ({ Spot: s.id, Land: s.country || "", Gewässer: s.water || "", Abschnitt: s.zone || "", Breite: s.lat, Länge: s.lon, "Tiefe m": s.depth ?? "", Struktur: s.struct || "", Fische: D.catches.filter(c => c.spot === s.id && c.result === "Gelandet").length }));
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(cR), "Fänge"); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sR), "Sessions");
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(pR), "Spots"); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(F.TACKLE.map(t => ({ Code: t[0], Kombo: t[1] }))), "Tackle");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(pR), "Spots");
+    const lR = D.plans.slice().sort((a, b) => a.id.localeCompare(b.id)).map(p => ({ ID: p.id, Name: p.name || "", Land: p.country || "", Gewässer: p.water || "", Ort: p.place || "", Erlaubnis: permitLabel(p.permit), "Geprüft am": p.checked || "", Zielfisch: p.target || "", Breite: p.lat, Länge: p.lon, Notizen: p.notes || "" }));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(lR.length ? lR : [{ ID: "" }]), "Planung");XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(F.TACKLE.map(t => ({ Code: t[0], Kombo: t[1] }))), "Tackle");
     download("Fangbuch_" + F.todayISO() + ".xlsx", new Blob([XLSX.write(wb, { bookType: "xlsx", type: "array" })], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
   }
   $("btnExport").addEventListener("click", exportXlsx); $("btnExport2").addEventListener("click", exportXlsx);

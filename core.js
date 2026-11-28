@@ -219,6 +219,29 @@
     };
   }
 
+  /* ---- Gewässer und Ort zu einem Kartenpunkt: OpenStreetMap (Overpass + Nominatim), frei, ohne Schlüssel ---- */
+  async function lookupWater(lat, lon) {
+    const la = lat.toFixed(5), lo = lon.toFixed(5);
+    const q = `[out:json][timeout:15];(way(around:80,${la},${lo})["natural"="water"]["name"];relation(around:80,${la},${lo})["natural"="water"]["name"];` +
+      `way(around:80,${la},${lo})["waterway"~"^(river|canal|stream|drain|ditch)$"]["name"];relation(around:150,${la},${lo})["waterway"~"^(river|canal)$"]["name"];);out tags;`;
+    const [ov, nm] = await Promise.allSettled([
+      fetch("https://overpass-api.de/api/interpreter", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "data=" + encodeURIComponent(q) }).then(r => r.ok ? r.json() : Promise.reject(new Error(r.status))),
+      fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&accept-language=de&lat=${la}&lon=${lo}`).then(r => r.ok ? r.json() : Promise.reject(new Error(r.status)))
+    ]);
+    const out = { waters: [], country: null, place: "", error: ov.status === "rejected" && nm.status === "rejected" };
+    if (ov.status === "fulfilled") {
+      const els = (ov.value.elements || []).filter(e => e.tags && e.tags.name);
+      const rank = e => e.tags.natural === "water" ? 0 : /river|canal/.test(e.tags.waterway || "") ? 1 : 2;
+      els.sort((a, b) => rank(a) - rank(b)).forEach(e => { if (!out.waters.includes(e.tags.name)) out.waters.push(e.tags.name); });
+    }
+    if (nm.status === "fulfilled" && nm.value.address) {
+      const a = nm.value.address;
+      out.country = a.country_code ? a.country_code.toUpperCase() : null;
+      out.place = a.village || a.town || a.city || a.municipality || a.county || "";
+    }
+    return out;
+  }
+
   /* ---- Statistik ---- */
   function groupStats(catches, keyFn) {
     const g = {};
@@ -230,5 +253,5 @@
   }
   function durH(s) { const a = hm2m(s.start_time), b = hm2m(s.end_time); if (a == null || b == null) return null; let m = b - a; if (m < 0) m += 1440; return m / 60; }
 
-  G.FB = { TACKLE, pad, todayISO, nowHM, hm2m, m2hm, sunTimes, lightPhase, moon, dist, nearestSpot, parse, fetchWeather, wxSummary, compass, wmo, groupStats, durH, addDays, classify, classesOf, LURE_TYPES, LURE_ACTIONS, COLOR_CLASSES, CLARITY };
+  G.FB = { TACKLE, pad, todayISO, nowHM, hm2m, m2hm, sunTimes, lightPhase, moon, dist, nearestSpot, parse, fetchWeather, wxSummary, compass, wmo, groupStats, durH, addDays, classify, classesOf, lookupWater, LURE_TYPES, LURE_ACTIONS, COLOR_CLASSES, CLARITY };
 })(typeof window !== "undefined" ? window : globalThis);
