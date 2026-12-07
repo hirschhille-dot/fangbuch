@@ -29,5 +29,5 @@ self.addEventListener("fetch", e => {
   }
   // App-Dateien: zuerst Netz (damit Updates ankommen), sonst Zwischenspeicher
   e.respondWith(fetch(e.request).then(r => { if (r.ok && (u.origin === location.origin || CDN.includes(u.href))) caches.open(VERSION).then(c => c.put(e.request, r.clone())); return r; })
-    .catch(() => caches.match(e.request).then(h => h || caches.match("index.html"))));
+    .catch(() => caches.match(e.request, { ignoreSearch: true }).then(h => h || caches.match("index.html"))));
 });
