@@ -452,14 +452,20 @@
   let visPlanTok = 0;
   async function visCheckPlan() {
     const box = $("planVisRes");
-    if (!planEdit || $("p-country").value !== "NL") { box.classList.add("hidden"); return; }
-    box.classList.remove("hidden");
-    if (!navigator.onLine) { box.innerHTML = "VISpas-Prüfung braucht Netz."; return; }
-    const tok = ++visPlanTok, { lat, lon } = planEdit; box.textContent = "Prüfe VISpas-Gewässer …";
+    if (!planEdit) return;
+    const nl = $("p-country").value === "NL", { lat, lon } = planEdit;
+    const inBox = lat > NLBOX.s && lat < NLBOX.n && lon > NLBOX.w && lon < NLBOX.e;
+    if (!nl && !inBox) { visPlanTok++; box.classList.add("hidden"); return; }
+    if (!navigator.onLine) { if (nl) { box.classList.remove("hidden"); box.innerHTML = "VISpas-Prüfung braucht Netz."; } return; }
+    const tok = ++visPlanTok;
+    if (nl) { box.classList.remove("hidden"); box.textContent = "Prüfe VISpas-Gewässer …"; }
     const ny = (+F.todayISO().slice(0, 4) + 1) + "-01-01";
     let now, next;
     try { [now, next] = await Promise.all([F.visCheck(lat, lon), F.visCheck(lat, lon, ny)]); } catch (e) { if (tok === visPlanTok) box.textContent = "VISpas-Daten gerade nicht erreichbar. Prüf im VISplanner."; return; }
     if (tok !== visPlanTok || !planEdit) return;
+    if (!now.length && !nl) { box.classList.add("hidden"); return; }
+    box.classList.remove("hidden");
+    if (!nl) setCountry("NL");
     if (!now.length) { box.innerHTML = "Kein Listen-Gewässer im Umkreis von 40 m. Setz die Raute direkt ans Ufer oder prüf im VISplanner."; return; }
     const w = now[0], sug = w.vispas ? "vispas" : "kein";
     const nx = next.find(x => x.name === w.name) || next[0];
@@ -521,7 +527,7 @@
     $("planCard").classList.remove("hidden");
     if (layerMode === "catch") setLayer("both"); else renderMap();
     drawDraft(); updatePlanInfo();
-    if (!p) lookup(); else visCheckPlan();
+    if (!p) lookup(); visCheckPlan();
     $("planCard").scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
   function closePlan() { planEdit = null; lookTok++; visPlanTok++; $("planCard").classList.add("hidden"); drawDraft(); renderMap(); }
@@ -533,7 +539,7 @@
     if (DRAFT) { DRAFT.remove(); DRAFT = null; }
     if (!planEdit || !MAP) return;
     DRAFT = L.marker([planEdit.lat, planEdit.lon], { icon: planIcon($("p-permit").value, true), draggable: true, zIndexOffset: 1000, title: "Zum Verschieben ziehen" }).addTo(MAP);
-    DRAFT.on("dragend", () => { const g = DRAFT.getLatLng(); planEdit.lat = +g.lat.toFixed(6); planEdit.lon = +g.lng.toFixed(6); updatePlanInfo(); lookup(); });
+    DRAFT.on("dragend", () => { const g = DRAFT.getLatLng(); planEdit.lat = +g.lat.toFixed(6); planEdit.lon = +g.lng.toFixed(6); updatePlanInfo(); lookup(); visCheckPlan(); });
     if (!MAP.getBounds().contains([planEdit.lat, planEdit.lon])) MAP.setView([planEdit.lat, planEdit.lon], Math.max(MAP.getZoom(), 15));
   }
   async function lookup() {
@@ -548,7 +554,7 @@
     $("waterList").innerHTML = r.waters.map(w => `<option>${esc(w)}</option>`).join("");
     if (!$("p-water").dataset.user && (r.waters.length || !planEdit.id)) $("p-water").value = r.waters[0] || "";
     $("planLook").textContent = r.error ? "Gewässersuche gerade nicht erreichbar. Trag das Gewässer selbst ein." : !r.waters.length ? "Kein benanntes Gewässer in der Nähe gefunden." : r.waters.length > 1 ? "In der Nähe: " + r.waters.join(", ") : "";
-    updatePlanInfo(); visCheckPlan();
+    updatePlanInfo(); if (r.country === "NL" && $("planVisRes").classList.contains("hidden")) visCheckPlan();
   }
   function updatePlanInfo() {
     if (!planEdit) return;
