@@ -372,18 +372,18 @@
     MAP = L.map("map", { zoomControl: true }).setView([52.148, 9.94], 13);
     const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap-Mitwirkende" }).addTo(MAP);
     const sat = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: "Bild © Esri, Maxar, Earthstar Geographics" });
-    VISL = L.layerGroup().addTo(MAP); RSL = L.layerGroup().addTo(MAP);
-    L.control.layers({ "Karte": osm, "Satellit": sat }, { "VISpas-Gewässer (NL)": VISL, "Recherche-Spots NL": RSL }, { position: "topright" }).addTo(MAP);
+    VISL = L.layerGroup().addTo(MAP); RSL = L.layerGroup().addTo(MAP); ASL = L.layerGroup().addTo(MAP); ZSL = L.layerGroup().addTo(MAP);
+    L.control.layers({ "Karte": osm, "Satellit": sat }, { "VISpas-Gewässer (NL)": VISL, "Recherche-Spots NL": RSL, "Abgelegene Spots NL": ASL, "Sperrzonen Natura 2000": ZSL }, { position: "topright" }).addTo(MAP);
     LAYER = L.layerGroup().addTo(MAP); PLAYER = L.layerGroup().addTo(MAP);
     MAP.on("moveend overlayadd", visRefresh); MAP.on("overlayremove", e => { if (e.layer === VISL) { VISL.clearLayers(); visHint(""); } });
-    renderResearch();
+    renderResearch(); renderFar();
     MAP.on("contextmenu", e => { setAddMode(false); openPlan(null, e.latlng); });
     MAP.on("click", e => { if (addMode) { setAddMode(false); openPlan(null, e.latlng); } });
     renderMap(); fitMap(); drawDraft(); visRefresh();
   }
 
   /* ================= VISpas-Gewässer (NL) als Kartenebene ================= */
-  let VISL = null, RSL = null, visTok = 0, visTimer = null;
+  let VISL = null, RSL = null, ASL = null, ZSL = null, visTok = 0, visTimer = null;
   const NLBOX = { s: 50.7, w: 3.2, n: 53.7, e: 7.3 };
   const visHint = t => { $("visHint").textContent = t; };
   const yn = v => v ? "ja" : "nein";
@@ -444,7 +444,37 @@
     const v = r.vis;
     openPlan(null, L.latLng(r.lat, r.lon), {
       name: r.name, water: v.water, country: "NL", target: r.species.join(", "), permit: v.permit,
-      notes: [r.tip, v.note, "Quellen: " + r.sources.map(q => q.title).join("; ")].filter(Boolean).join("\n")
+      notes: [r.kind ? r.kind + " (" + r.source_type + ")" : "", r.tip, r.warn ? "Achtung: " + r.warn : "", r.kind ? "" : v.note, "Quellen: " + r.sources.map(q => q.title).join("; ")].filter(Boolean).join("\n")
+    });
+  }
+
+  /* ================= Abgelegene Spots NL + Sperrzonen (spots-nl-abgelegen.js) ================= */
+  const FAR_C = { Watzone: "#2f8f46", Bauwerk: "#c27c10", Polder: "#6a4fb3" };
+  const farIcon = r => L.divIcon({ className: "pinwrap", html: `<span class="rsk" style="background:${FAR_C[r.kind] || "#888"}">${esc((r.kind || "?")[0])}</span>`, iconSize: [26, 26], iconAnchor: [13, 13] });
+  function farPopup(r) {
+    return `<div class="rspop"><h3>${esc(r.name)}</h3><small>${esc(r.where)} · ${esc(r.kind)} · ${esc(r.source_type)}</small>` +
+      `<div class="tags">${r.species.map(x => `<span style="background:${SPC[x]}">${esc(x)}</span>`).join("")}</div>` +
+      `<p>${esc(r.tip)}</p>${r.warn ? `<p class="vs p-verboten"><b>Achtung:</b> ${esc(r.warn)}</p>` : ""}` +
+      `<p class="vs p-offen"><b>VISpas noch nicht geprüft.</b> „Als Stelle planen“ prüft den Punkt automatisch.</p>` +
+      `<p><small>${r.sources.map(q => `<a href="${esc(q.url)}" target="_blank" rel="noopener">${esc(q.title)}</a>`).join(" · ")}</small></p>` +
+      `<div class="btns"><button class="btn small primary" data-rsplan="${esc(r.id)}">Als Stelle planen</button><a class="btn small" href="https://www.google.com/maps/dir/?api=1&destination=${r.lat},${r.lon}" target="_blank" rel="noopener">Route</a></div></div>`;
+  }
+  function zoneRing(z) {
+    const k = Math.cos(z.lat * Math.PI / 180), pts = [];
+    for (let i = 0; i < 48; i++) { const a = i / 48 * 2 * Math.PI; pts.push([z.lat + z.ry * Math.sin(a) / 111320, z.lon + z.rx * Math.cos(a) / (111320 * k)]); }
+    return pts;
+  }
+  function renderFar() {
+    const F2 = window.FB_SPOTS_NL_FAR; if (!ASL || !ZSL || !F2) return;
+    ASL.clearLayers(); ZSL.clearLayers();
+    F2.zones.forEach(z => L.polygon(zoneRing(z), { color: "#d23a2a", weight: 1.5, fillColor: "#d23a2a", fillOpacity: 0.2, dashArray: "5 4", bubblingMouseEvents: true })
+      .bindPopup(() => addMode ? "" : `<div class="rspop"><h3>${esc(z.name)}</h3><p class="vs p-verboten"><b>Gesperrt, Lage nur ungefähr.</b> Kein Betreten, auch kein Waten. Vor Ort gelten Schilder und Bojen.</p>${z.note ? `<p>${esc(z.note)}</p>` : ""}<p><small><a href="${esc(z.source.url)}" target="_blank" rel="noopener">${esc(z.source.title)}</a></small></p></div>`, { maxWidth: 280 })
+      .on("popupopen", e => { if (addMode) e.popup.close(); }).addTo(ZSL));
+    F2.spots.forEach(r => {
+      if (D.plans.some(p => F.dist(p, r) < 60)) return;
+      L.marker([r.lat, r.lon], { icon: farIcon(r), title: r.name }).bindPopup(() => farPopup(r), { maxWidth: 300 })
+        .on("popupopen", e => { const b = e.popup.getElement().querySelector("[data-rsplan]"); if (b) b.addEventListener("click", () => { MAP.closePopup(); planFromResearch(r); }); })
+        .addTo(ASL);
     });
   }
 
@@ -610,7 +640,7 @@
     $("planBody").querySelectorAll("tr.row").forEach(tr => tr.addEventListener("click", () => { const p = D.plans.find(x => x.id === tr.dataset.id); if (MAP && p) MAP.setView([p.lat, p.lon], 16); openPlan(tr.dataset.id); }));
   }
   function renderPlanLayer() {
-    if (!MAP) return; PLAYER.clearLayers(); renderResearch();
+    if (!MAP) return; PLAYER.clearLayers(); renderResearch(); renderFar();
     if (layerMode === "catch") return;
     D.plans.filter(inC).forEach(p => {
       if (planEdit && planEdit.id === p.id) return;
