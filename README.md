@@ -8,7 +8,9 @@ Web-App fürs Angeln: Session starten mit GPS, Fänge per Sprache melden, Live-W
 - **Fang oder Biss melden:** Sprechen oder tippen, „Felder ausfüllen“ erkennt Fischart, Länge, Köder, Größe, Gewicht, Setup, Tempo, Wassertemperatur und Verbleib. Beim Speichern kommen Standort, Wetter (Luft, Luftdruck mit Tendenz über 3 h und 24 h, Wind, Böen, Bewölkung, Niederschlag), Sonnenuntergang, Lichtphase und Mond dazu.
 - **Offline:** Ohne Netz wird alles auf dem Handy gespeichert. Sobald wieder Netz da ist, werden die Einträge hochgeladen und das fehlende Wetter wird nachgetragen.
 - **Karte:** OpenStreetMap mit allen Spots, Punktgröße = Anzahl Fische, Farbe = Durchschnittslänge, Filter nach Land und Fischart.
-- **Planung (Karte):** Lange auf die Karte drücken oder „+ Stelle planen“ → Stelle markieren, an der du angeln willst. Gewässername und Land kommen automatisch aus OpenStreetMap. Pro Stelle trägst du die Erlaubnis ein (mit VISpas erlaubt, nicht mit VISpas, eigene Karte, verboten, ungeprüft), die Raute auf der Karte zeigt die Farbe. In NL führt ein Knopf direkt zum VISplanner. Die offiziellen VISpas-Gewässer gibt Sportvisserij Nederland nicht als offene Daten heraus, deshalb prüfst du dort und trägst das Ergebnis ein. Erlaubnisse aus einem Vorjahr werden als „neu prüfen“ markiert.
+- **Planung (Karte):** Lange auf die Karte drücken oder „+ Stelle planen“ → Stelle markieren, an der du angeln willst. Gewässername und Land kommen automatisch aus OpenStreetMap. Pro Stelle trägst du die Erlaubnis ein (mit VISpas erlaubt, nicht mit VISpas, eigene Karte, verboten, ungeprüft), die Raute auf der Karte zeigt die Farbe. Erlaubnisse aus einem Vorjahr werden als „neu prüfen“ markiert.
+- **VISpas-Gewässer (NL):** Ebene „VISpas-Gewässer“ färbt ab Zoomstufe 12 jedes Listen-Gewässer grün (mit VISpas erlaubt) oder orange gestrichelt (nicht mit VISpas). Antippen zeigt Nachtangeln, Kleine VISpas, 3. Rute und Übernachten. Beim Planen einer Stelle in NL prüft die App den Punkt automatisch (40 m Umkreis), schlägt den Erlaubnis-Status vor und sagt, ob sich zum 1. Januar etwas ändert. Datenquelle sind die öffentlich abrufbaren Kartendaten hinter dem VISplanner von Sportvisserij Nederland (ArcGIS). Das ist keine offizielle Schnittstelle und kann sich ändern; verbindlich bleibt der VISplanner.
+- **Recherche-Spots NL:** Ebene mit 27 Uferstellen für Barsch, Hecht und Zander aus Visblad-Artikeln, Foren und Fang-Apps (`spots-nl.js`), jeweils mit Tipp, Quellen und VISpas-Status. „Als Stelle planen“ übernimmt einen Spot in deine Planung.
 - **Auswertung:** Kennzahlen (Fische pro Stunde, Landequote) und Tabellen nach Lichtphase, Setup, Köder, Farbe, Montage, Tempo, Luftdruck-Tendenz, Mondphase, Abschnitt und Monat.
 - **Fangbuch:** Alle Einträge, zum Bearbeiten antippen, Excel-Export.
 
@@ -45,6 +47,7 @@ Wetterdaten: [Open-Meteo](https://open-meteo.com) (kostenlos, ohne Schlüssel, f
 | `core.js` | Sonne/Mond, Sprach-Parser, Wetterabruf, Statistik |
 | `app.js` | Speicher, Sync, GPS, Karte, Auswertung, Export |
 | `config.js` | Supabase-Zugang |
+| `spots-nl.js` | Recherche-Spots Niederlande mit Quellen und VISpas-Status |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Installierbare App, offline nutzbar |
 | `supabase/schema.sql` | Tabellen und Zugriffsregeln |
 | `supabase/update-planung.sql` | Nachrüsten der Tabelle für geplante Stellen |

@@ -372,12 +372,108 @@
     MAP = L.map("map", { zoomControl: true }).setView([52.148, 9.94], 13);
     const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap-Mitwirkende" }).addTo(MAP);
     const sat = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: "Bild © Esri, Maxar, Earthstar Geographics" });
-    L.control.layers({ "Karte": osm, "Satellit": sat }, null, { position: "topright" }).addTo(MAP);
+    VISL = L.layerGroup().addTo(MAP); RSL = L.layerGroup().addTo(MAP);
+    L.control.layers({ "Karte": osm, "Satellit": sat }, { "VISpas-Gewässer (NL)": VISL, "Recherche-Spots NL": RSL }, { position: "topright" }).addTo(MAP);
     LAYER = L.layerGroup().addTo(MAP); PLAYER = L.layerGroup().addTo(MAP);
+    MAP.on("moveend overlayadd", visRefresh); MAP.on("overlayremove", e => { if (e.layer === VISL) { VISL.clearLayers(); visHint(""); } });
+    renderResearch();
     MAP.on("contextmenu", e => { setAddMode(false); openPlan(null, e.latlng); });
     MAP.on("click", e => { if (addMode) { setAddMode(false); openPlan(null, e.latlng); } });
-    renderMap(); fitMap(); drawDraft();
+    renderMap(); fitMap(); drawDraft(); visRefresh();
   }
+
+  /* ================= VISpas-Gewässer (NL) als Kartenebene ================= */
+  let VISL = null, RSL = null, visTok = 0, visTimer = null;
+  const NLBOX = { s: 50.7, w: 3.2, n: 53.7, e: 7.3 };
+  const visHint = t => { $("visHint").textContent = t; };
+  const yn = v => v ? "ja" : "nein";
+  function visPopup(w) {
+    return `<div class="vispop"><b>${esc(w.name)}</b>${w.vispas ? '<span class="vr-ok">Mit VISpas erlaubt</span>' : '<span class="vr-no">Nicht mit dem VISpas (eigene Erlaubnis nötig)</span>'}` +
+      `<ul><li>Nachtangeln: ${yn(w.night)}</li><li>Kleine VISpas: ${yn(w.small)}</li><li>3. Rute: ${yn(w.third)}</li><li>Übernachten: ${yn(w.overnight)}</li>${w.extraDocs ? "<li>Weitere Dokumente nötig</li>" : ""}${w.until ? `<li>Eintrag gültig bis ${dDE(w.until)}</li>` : ""}</ul>` +
+      `<small>Quelle: Kartendaten VISplanner, Stand heute. Verbindlich ist der <a href="https://www.visplanner.nl/map/" target="_blank" rel="noopener">VISplanner</a>.</small></div>`;
+  }
+  function visRefresh() {
+    clearTimeout(visTimer);
+    visTimer = setTimeout(async () => {
+      if (!MAP || !MAP.hasLayer(VISL)) return;
+      const b = MAP.getBounds(), z = MAP.getZoom();
+      const inNL = b.getNorth() > NLBOX.s && b.getSouth() < NLBOX.n && b.getEast() > NLBOX.w && b.getWest() < NLBOX.e;
+      if (!inNL) { VISL.clearLayers(); visHint(""); return; }
+      if (z < 12) { VISL.clearLayers(); visHint("VISpas-Gewässer: näher heranzoomen, dann färbt die Karte jedes Gewässer grün (VISpas) oder orange (nicht VISpas)."); return; }
+      if (!navigator.onLine) { visHint("Offline: VISpas-Gewässer können gerade nicht geladen werden."); return; }
+      const tok = ++visTok; visHint("Lade VISpas-Gewässer …");
+      const pad = b.pad(0.15), tol = 360 / (256 * Math.pow(2, z)) * 1.5;
+      try {
+        const ws = await F.visArea({ s: pad.getSouth(), w: pad.getWest(), n: pad.getNorth(), e: pad.getEast() }, tol);
+        if (tok !== visTok) return;
+        VISL.clearLayers();
+        ws.sort((a, b) => a.vispas - b.vispas).forEach(w => {
+          const c = w.vispas ? css("--p-vispas") : css("--p-kein");
+          L.polygon(w.rings.map(r => r.map(([x, y]) => [y, x])), { color: c, weight: 1.5, fillColor: c, fillOpacity: w.vispas ? 0.28 : 0.22, dashArray: w.vispas ? null : "5 4", bubblingMouseEvents: true })
+            .bindPopup(() => addMode ? "" : visPopup(w), { maxWidth: 280 }).on("popupopen", e => { if (addMode) e.popup.close(); }).addTo(VISL);
+        });
+        visHint(ws.length ? `${ws.length} Gewässer im Ausschnitt. Grün: mit VISpas, orange gestrichelt: nicht mit VISpas. Antippen für Details.` : "Keine Listen-Gewässer im Ausschnitt.");
+      } catch (e) { if (tok === visTok) visHint("VISpas-Gewässer gerade nicht erreichbar. Prüf im VISplanner."); }
+    }, 350);
+  }
+
+  /* ================= Recherche-Spots NL ================= */
+  const SPC = { Barsch: "#e07a1f", Hecht: "#3d9440", Zander: "#c0336e" };
+  function rsIcon(sp) {
+    const c = sp.map(x => SPC[x] || "#888"), bg = c.length === 1 ? c[0] : `conic-gradient(${c.map((x, i) => `${x} ${i * 360 / c.length}deg ${(i + 1) * 360 / c.length}deg`).join(",")})`;
+    return L.divIcon({ className: "pinwrap", html: `<span class="rs" style="background:${bg}"></span>`, iconSize: [24, 24], iconAnchor: [12, 12] });
+  }
+  function rsPopup(r) {
+    const v = r.vis, lbl = { vispas: "Mit VISpas erlaubt", kein: "Nicht mit VISpas", offen: "VISpas-Status unklar" }[v.permit];
+    return `<div class="rspop"><h3>${esc(r.name)}</h3><small>${esc(r.where)} · ${esc(r.source_type)}</small>` +
+      `<div class="tags">${r.species.map(x => `<span style="background:${SPC[x]}">${esc(x)}</span>`).join("")}</div>` +
+      `<p>${esc(r.tip)}</p><p class="vs p-${esc(v.permit)}"><b>${esc(lbl)}</b> · ${esc(v.water)}${v.night != null ? ` · Nachtangeln ${yn(v.night)}` : ""}${v.note ? "<br>" + esc(v.note) : ""}<br><small>Geprüft am ${dDE(window.FB_SPOTS_NL.checked)}</small></p>` +
+      `<p><small>${r.sources.map(q => `<a href="${esc(q.url)}" target="_blank" rel="noopener">${esc(q.title)}</a>`).join(" · ")}</small></p>` +
+      `<div class="btns"><button class="btn small primary" data-rsplan="${esc(r.id)}">Als Stelle planen</button><a class="btn small" href="https://www.google.com/maps/dir/?api=1&destination=${r.lat},${r.lon}" target="_blank" rel="noopener">Route</a></div></div>`;
+  }
+  function renderResearch() {
+    if (!RSL || !window.FB_SPOTS_NL) return; RSL.clearLayers();
+    window.FB_SPOTS_NL.spots.forEach(r => {
+      if (D.plans.some(p => F.dist(p, r) < 60)) return; // schon als eigene Stelle geplant
+      L.marker([r.lat, r.lon], { icon: rsIcon(r.species), title: r.name }).bindPopup(() => rsPopup(r), { maxWidth: 300 })
+        .on("popupopen", e => { const b = e.popup.getElement().querySelector("[data-rsplan]"); if (b) b.addEventListener("click", () => { MAP.closePopup(); planFromResearch(r); }); })
+        .addTo(RSL);
+    });
+  }
+  function planFromResearch(r) {
+    const v = r.vis;
+    openPlan(null, L.latLng(r.lat, r.lon), {
+      name: r.name, water: v.water, country: "NL", target: r.species.join(", "), permit: v.permit,
+      notes: [r.tip, v.note, "Quellen: " + r.sources.map(q => q.title).join("; ")].filter(Boolean).join("\n")
+    });
+  }
+
+  /* VISpas-Prüfung für die Stelle im Planungsformular */
+  let visPlanTok = 0;
+  async function visCheckPlan() {
+    const box = $("planVisRes");
+    if (!planEdit || $("p-country").value !== "NL") { box.classList.add("hidden"); return; }
+    box.classList.remove("hidden");
+    if (!navigator.onLine) { box.innerHTML = "VISpas-Prüfung braucht Netz."; return; }
+    const tok = ++visPlanTok, { lat, lon } = planEdit; box.textContent = "Prüfe VISpas-Gewässer …";
+    const ny = (+F.todayISO().slice(0, 4) + 1) + "-01-01";
+    let now, next;
+    try { [now, next] = await Promise.all([F.visCheck(lat, lon), F.visCheck(lat, lon, ny)]); } catch (e) { if (tok === visPlanTok) box.textContent = "VISpas-Daten gerade nicht erreichbar. Prüf im VISplanner."; return; }
+    if (tok !== visPlanTok || !planEdit) return;
+    if (!now.length) { box.innerHTML = "Kein Listen-Gewässer im Umkreis von 40 m. Setz die Raute direkt ans Ufer oder prüf im VISplanner."; return; }
+    const w = now[0], sug = w.vispas ? "vispas" : "kein";
+    const nx = next.find(x => x.name === w.name) || next[0];
+    const nextTxt = !nx ? `Ab 1.1.${ny.slice(0, 4)}: kein Eintrag, die neue Liste ist evtl. noch nicht veröffentlicht.` : nx.vispas !== w.vispas || nx.night !== w.night ? `Ab 1.1.${ny.slice(0, 4)} ändert sich etwas: ${nx.vispas ? "mit VISpas" : "nicht mit VISpas"}, Nachtangeln ${yn(nx.night)}.` : `Ab 1.1.${ny.slice(0, 4)}: unverändert.`;
+    box.innerHTML = `<div><b>${esc(w.name)}</b>: <span class="${w.vispas ? "vr-ok" : "vr-no"}">${w.vispas ? "mit VISpas erlaubt" : "nicht mit dem VISpas"}</span></div>` +
+      `<div>Nachtangeln ${yn(w.night)} · Kleine VISpas ${yn(w.small)} · 3. Rute ${yn(w.third)} · Übernachten ${yn(w.overnight)}${w.extraDocs ? " · weitere Dokumente nötig" : ""}</div>` +
+      (now.length > 1 ? `<div class="hint">Auch hier: ${now.slice(1).map(x => esc(x.name) + (x.vispas ? " (VISpas)" : " (nicht VISpas)")).join(", ")}</div>` : "") +
+      `<div class="hint">${esc(nextTxt)}</div>` +
+      ($("p-permit").value !== sug ? `<div class="btns"><button class="btn small" id="btnVisTake">Als „${esc(permitLabel(sug))}“ übernehmen</button></div>` : "");
+    if ($("p-permit").value === "offen" && !planEdit.id) setPermit(sug);
+    const t = $("btnVisTake"); if (t) t.addEventListener("click", () => { setPermit(sug); visCheckPlan(); });
+    if (!$("p-water").value.trim()) $("p-water").value = w.name;
+  }
+  function setPermit(v) { $("p-permit").value = v; updatePlanInfo(); if (DRAFT) DRAFT.setIcon(planIcon(v, true)); }
   function fitMap() {
     if (!MAP) return;
     const pts = (layerMode === "plan" ? [] : D.spots.filter(inC)).concat(layerMode === "catch" ? [] : D.plans.filter(inC)).map(s => [s.lat, s.lon]);
@@ -406,7 +502,7 @@
   document.querySelectorAll("#segLayer button").forEach(b => b.addEventListener("click", () => setLayer(b.dataset.l)));
   function setLayer(l) { layerMode = l; document.querySelectorAll("#segLayer button").forEach(x => x.setAttribute("aria-pressed", x.dataset.l === l)); renderMap(); }
 
-  function openPlan(id, ll) {
+  function openPlan(id, ll, pre) {
     const p = id ? D.plans.find(x => x.id === id) : null;
     if (!p && !ll) return;
     const near = !p ? F.nearestSpot(D.spots.concat(D.plans), { lat: ll.lat, lon: ll.lng }) : null;
@@ -417,13 +513,18 @@
     $("planTitle").textContent = p ? (p.name || p.id) : "Neue Stelle";
     $("btnPlanDel").classList.toggle("hidden", !p); $("btnPlanSpot").classList.toggle("hidden", !p);
     $("planMsg").classList.add("hidden"); $("planLook").textContent = ""; $("waterList").innerHTML = "";
+    if (pre) {
+      $("p-name").value = pre.name || ""; $("p-water").value = pre.water || ""; if (pre.water) $("p-water").dataset.user = "1";
+      setCountry(pre.country || "NL"); $("p-target").value = pre.target || ""; $("p-notes").value = pre.notes || ""; $("p-permit").value = pre.permit || "offen";
+    }
+    $("planVisRes").classList.add("hidden"); $("planVisRes").innerHTML = "";
     $("planCard").classList.remove("hidden");
     if (layerMode === "catch") setLayer("both"); else renderMap();
     drawDraft(); updatePlanInfo();
-    if (!p) lookup();
+    if (!p) lookup(); else visCheckPlan();
     $("planCard").scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
-  function closePlan() { planEdit = null; lookTok++; $("planCard").classList.add("hidden"); drawDraft(); renderMap(); }
+  function closePlan() { planEdit = null; lookTok++; visPlanTok++; $("planCard").classList.add("hidden"); drawDraft(); renderMap(); }
   function setCountry(cc) {
     if (![...$("p-country").options].some(o => o.value === cc)) $("p-country").insertAdjacentHTML("beforeend", `<option>${esc(cc)}</option>`);
     $("p-country").value = cc;
@@ -447,7 +548,7 @@
     $("waterList").innerHTML = r.waters.map(w => `<option>${esc(w)}</option>`).join("");
     if (!$("p-water").dataset.user && (r.waters.length || !planEdit.id)) $("p-water").value = r.waters[0] || "";
     $("planLook").textContent = r.error ? "Gewässersuche gerade nicht erreichbar. Trag das Gewässer selbst ein." : !r.waters.length ? "Kein benanntes Gewässer in der Nähe gefunden." : r.waters.length > 1 ? "In der Nähe: " + r.waters.join(", ") : "";
-    updatePlanInfo();
+    updatePlanInfo(); visCheckPlan();
   }
   function updatePlanInfo() {
     if (!planEdit) return;
@@ -461,7 +562,7 @@
     $("planChecked").textContent = (p && p.checked && p.permit !== "offen" ? `Erlaubnis zuletzt geprüft am ${dDE(p.checked)}.${staleCheck(p) ? " Die Gewässerlisten gelten pro Jahr, bitte neu prüfen." : ""}` : "") + local;
   }
   $("p-water").addEventListener("input", () => $("p-water").dataset.user = "1");
-  $("p-country").addEventListener("change", updatePlanInfo);
+  $("p-country").addEventListener("change", () => { updatePlanInfo(); visCheckPlan(); });
   $("p-permit").addEventListener("change", () => { updatePlanInfo(); if (DRAFT) DRAFT.setIcon(planIcon($("p-permit").value, true)); });
   $("btnPlanClose").addEventListener("click", closePlan);
   $("btnPlanCopy").addEventListener("click", async () => {
@@ -503,7 +604,7 @@
     $("planBody").querySelectorAll("tr.row").forEach(tr => tr.addEventListener("click", () => { const p = D.plans.find(x => x.id === tr.dataset.id); if (MAP && p) MAP.setView([p.lat, p.lon], 16); openPlan(tr.dataset.id); }));
   }
   function renderPlanLayer() {
-    if (!MAP) return; PLAYER.clearLayers();
+    if (!MAP) return; PLAYER.clearLayers(); renderResearch();
     if (layerMode === "catch") return;
     D.plans.filter(inC).forEach(p => {
       if (planEdit && planEdit.id === p.id) return;

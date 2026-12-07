@@ -122,6 +122,7 @@
     </div>
     <p class="hint" id="planHint">Lange auf die Karte drücken oder „+ Stelle planen“ antippen, um eine Stelle zu markieren, an der du angeln willst.</p>
     <div id="map" role="region" aria-label="Karte mit Fangplätzen und geplanten Stellen"></div>
+    <p class="hint" id="visHint" aria-live="polite"></p>
     <div class="legend">
       <span><i style="background:var(--accent-soft)"></i>Ø unter 18 cm</span>
       <span><i style="background:var(--accent-mid)"></i>18–25 cm</span>
@@ -130,6 +131,11 @@
       <span><i style="border:2px solid var(--empty);background:var(--panel)"></i>ohne Fang</span>
     </div>
     <div class="legend" id="planLegend"></div>
+    <div class="legend" id="visLegend">
+      <span><i style="background:var(--p-vispas);opacity:.55"></i>VISpas-Gewässer</span>
+      <span><i style="background:var(--p-kein);opacity:.55"></i>nicht mit VISpas</span>
+      <span><i class="rs-l"></i>Recherche-Spot NL</span>
+    </div>
 
     <div class="card hidden" id="planCard">
       <div class="row-between"><h2 id="planTitle">Neue Stelle</h2><button class="btn small" id="btnPlanClose">Schließen</button></div>
@@ -148,6 +154,7 @@
           <a class="btn small" id="planVis" href="https://www.visplanner.nl/" target="_blank" rel="noopener">Im VISplanner prüfen</a>
           <a class="btn small" id="planRoute" href="#" target="_blank" rel="noopener">Route</a>
         </div>
+        <div id="planVisRes" class="visres hidden" aria-live="polite"></div>
         <p class="hint" id="planChecked"></p>
       </div>
       <label for="p-notes">Regeln und Notizen<textarea id="p-notes" placeholder="z. B. nur Kunstköder, kein Nachtangeln, Parken am Deich"></textarea></label>
@@ -242,7 +249,7 @@
       <h2>Tackle</h2>
       <div class="tblwrap"><table><thead><tr><th>Code</th><th>Kombo</th></tr></thead><tbody id="tackleBody"></tbody></table></div>
     </div>
-    <p class="hint">Wetter: Open-Meteo (Modelldaten, stündlich). Karte und Gewässernamen: © OpenStreetMap-Mitwirkende. Satellitenbild: Esri. Ob du mit dem VISpas angeln darfst, zeigt verbindlich nur der VISplanner von Sportvisserij Nederland.</p>
+    <p class="hint">Wetter: Open-Meteo (Modelldaten, stündlich). Karte und Gewässernamen: © OpenStreetMap-Mitwirkende. Satellitenbild: Esri. VISpas-Gewässer: Kartendaten des VISplanners von Sportvisserij Nederland, inoffiziell abgefragt. Ob du mit dem VISpas angeln darfst, zeigt verbindlich nur der VISplanner.</p>
   </section>
 </main>
 
@@ -265,6 +272,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="config.js"></script>
 <script src="core.js"></script>
+<script src="spots-nl.js"></script>
 <script src="app.js"></script>
 <script src="predict.js"></script>
 </body>

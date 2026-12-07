@@ -242,6 +242,32 @@
     return out;
   }
 
+  /* ---- VISpas-Gewässer: öffentliche Kartendaten hinter dem VISplanner (Sportvisserij Nederland, ArcGIS).
+     Inoffizielle Nutzung, Felder können sich ändern. landelijkelijst = 1 heißt: mit dem VISpas erlaubt. ---- */
+  const VIS_URL = "https://services6.arcgis.com/Ln75Bzopwpbap1Sq/arcgis/rest/services/VRRD_FL14112024_6_view/FeatureServer/2/query";
+  const VIS_FIELDS = "OBJECTID,naam,landelijkelijst,kleinelijst,nachtvissen,derdehengel,nachtverblijf,verboden,afwijkendedocumenten,publicatiedatum,einddatum";
+  const visWhere = day => `publicatiedatum <= timestamp '${day} 00:00:00' AND (einddatum IS NULL OR einddatum > timestamp '${day} 00:00:00')`;
+  const visAttr = a => ({ id: a.OBJECTID, name: (a.naam || "").trim(), vispas: a.landelijkelijst === 1, small: a.kleinelijst === 1, night: a.nachtvissen === 1,
+    third: a.derdehengel === 1, overnight: a.nachtverblijf === 1, banned: !!a.verboden, extraDocs: !!a.afwijkendedocumenten, until: a.einddatum ? new Date(a.einddatum).toISOString().slice(0, 10) : null });
+  async function visQuery(params) {
+    const p = new URLSearchParams({ f: "json", outFields: VIS_FIELDS, inSR: "4326", outSR: "4326", ...params });
+    const r = await fetch(VIS_URL + "?" + p); if (!r.ok) throw new Error("VIS " + r.status);
+    const j = await r.json(); if (j.error) throw new Error(j.error.message || "VIS"); return j.features || [];
+  }
+  /* Welche Listen-Gewässer liegen an einem Punkt (Uferpunkt: 40 m Umkreis)? Optional für ein anderes Datum, z. B. 1.1. nächstes Jahr. */
+  async function visCheck(lat, lon, day) {
+    const fs = await visQuery({ geometry: `${lon},${lat}`, geometryType: "esriGeometryPoint", spatialRel: "esriSpatialRelIntersects", distance: 40, units: "esriSRUnit_Meter", returnGeometry: "false", where: visWhere(day || todayISO()) });
+    const ws = fs.map(f => visAttr(f.attributes)).filter((w, i, a) => a.findIndex(x => x.name === w.name) === i);
+    ws.sort((a, b) => (b.vispas - a.vispas) || (b.night - a.night));
+    return ws;
+  }
+  /* Gewässerflächen in einem Kartenausschnitt, vereinfacht passend zum Zoom. */
+  async function visArea(b, tol, day) {
+    return (await visQuery({ geometry: [b.w, b.s, b.e, b.n].join(","), geometryType: "esriGeometryEnvelope", spatialRel: "esriSpatialRelIntersects", returnGeometry: "true",
+      maxAllowableOffset: String(tol), geometryPrecision: "5", resultRecordCount: "1500", where: visWhere(day || todayISO()) }))
+      .filter(f => f.geometry && f.geometry.rings).map(f => ({ ...visAttr(f.attributes), rings: f.geometry.rings }));
+  }
+
   /* ---- Statistik ---- */
   function groupStats(catches, keyFn) {
     const g = {};
@@ -253,5 +279,5 @@
   }
   function durH(s) { const a = hm2m(s.start_time), b = hm2m(s.end_time); if (a == null || b == null) return null; let m = b - a; if (m < 0) m += 1440; return m / 60; }
 
-  G.FB = { TACKLE, pad, todayISO, nowHM, hm2m, m2hm, sunTimes, lightPhase, moon, dist, nearestSpot, parse, fetchWeather, wxSummary, compass, wmo, groupStats, durH, addDays, classify, classesOf, lookupWater, LURE_TYPES, LURE_ACTIONS, COLOR_CLASSES, CLARITY };
+  G.FB = { TACKLE, pad, todayISO, nowHM, hm2m, m2hm, sunTimes, lightPhase, moon, dist, nearestSpot, parse, fetchWeather, wxSummary, compass, wmo, groupStats, durH, addDays, classify, classesOf, lookupWater, visCheck, visArea, LURE_TYPES, LURE_ACTIONS, COLOR_CLASSES, CLARITY };
 })(typeof window !== "undefined" ? window : globalThis);
