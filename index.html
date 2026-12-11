@@ -9,7 +9,7 @@
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
 <header class="appbar">
@@ -126,10 +126,11 @@
     <div class="card hidden" id="druckCard">
       <div class="row-between"><h2>Luftdruck-Ampel</h2><button class="btn small" id="drReload">Neu laden</button></div>
       <div class="controls">
-        <div class="seg" id="drDays" role="group" aria-label="Zeitraum"><button data-d="3" aria-pressed="true">3 Tage</button><button data-d="5" aria-pressed="false">5 Tage</button><button data-d="7" aria-pressed="false">7 Tage</button></div>
-        <div class="seg" id="drMode" role="group" aria-label="Bewertung"><button data-m="stab" aria-pressed="true">Stabilität</button><button data-m="Zander" aria-pressed="false">Zander</button><button data-m="Hecht" aria-pressed="false">Hecht</button><button data-m="Barsch" aria-pressed="false">Barsch</button></div>
+        <div class="seg" id="drDays" role="group" aria-label="Zeitraum"><button data-d="1" aria-pressed="false">24 h</button><button data-d="3" aria-pressed="true">3 Tage</button><button data-d="5" aria-pressed="false">5 Tage</button><button data-d="7" aria-pressed="false">7 Tage</button></div>
+        <div class="dr-modes" id="drMode"><div class="seg" role="group" aria-label="Bewertung"><button data-m="stab" aria-pressed="true">Stabilität</button><button data-m="Zander" aria-pressed="false">Zander</button><button data-m="Hecht" aria-pressed="false">Hecht</button><button data-m="Barsch" aria-pressed="false">Barsch</button></div>
+        <div class="seg" role="group" aria-label="Alle Arten"><button data-m="arten" aria-pressed="false" id="drArten">Beste Art</button></div></div>
       </div>
-      <div><div class="dr-bar"></div><div class="dr-lbl"><span id="drLegL">wechselhaft</span><span>neutral</span><span id="drLegR">ruhig</span></div></div>
+      <div id="drLegend"></div>
       <p class="hint" id="drStatus" aria-live="polite"></p>
       <div id="drPoint"></div>
       <p class="hint" id="drOwn"></p>
@@ -151,6 +152,10 @@
           <p><b>Günstig:</b> mehrere Tage stabile Lage, egal ob hoch oder etwas tiefer. Barsche jagen stark nach Sicht und brauchen Konstanz.</p>
           <p><b>Ungünstig:</b> große Schwankungen in 24 h, vor allem der Anstieg nach einer Kaltfront. Dann stehen sie oft tief und eng.</p>
           <p class="hint">Belege: Faustregel aus Anglererfahrung. Studien zu Barsch-Fängen finden vor allem Einflüsse von Jahreszeit, Temperatur und Anglerverhalten, kaum vom Luftdruck.</p>
+        </details>
+        <details data-m="arten"><summary>Beste Art: Wie lese ich die Farben?</summary>
+          <p>Jede Art wird wie in ihrem eigenen Modus bewertet. Ab 60 Punkten gilt sie im gewählten Zeitraum als günstig und bekommt ihre Farbe: <b style="color:#e07a1f">Barsch orange</b>, <b style="color:#c0336e">Zander magenta</b>, <b style="color:#3d9440">Hecht grün</b>. Sind zwei oder alle drei Arten günstig, gibt es eine eigene Mischfarbe (siehe Legende). Je kräftiger die Farbe, desto besser die Lage. Wo nichts eingefärbt ist, ist keine Art klar im Vorteil.</p>
+          <p>Für „gerade jetzt“ den Zeitraum <b>24 h</b> wählen.</p>
         </details>
         <p class="hint">Wichtig: Der Luftdruck zeigt vor allem die Wetterlage an (Licht, Wind, Temperatur, Front). Ob der Druck selbst die Fische beeinflusst, ist umstritten. Die Werte sind deshalb Faustregeln. Mit deinen eigenen Fängen kann man sie später prüfen und die Gewichte anpassen.</p>
       </div>
@@ -305,12 +310,12 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="config.js?v=13"></script>
-<script src="core.js?v=13"></script>
-<script src="spots-nl.js?v=13"></script>
-<script src="spots-nl-abgelegen.js?v=13"></script>
-<script src="app.js?v=13"></script>
-<script src="predict.js?v=13"></script>
-<script src="druck.js?v=13"></script>
+<script src="config.js?v=14"></script>
+<script src="core.js?v=14"></script>
+<script src="spots-nl.js?v=14"></script>
+<script src="spots-nl-abgelegen.js?v=14"></script>
+<script src="app.js?v=14"></script>
+<script src="predict.js?v=14"></script>
+<script src="druck.js?v=14"></script>
 </body>
 </html>

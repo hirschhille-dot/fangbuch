@@ -1,5 +1,5 @@
 /* Fangbuch Service Worker: App offline verfügbar, Kartenkacheln zwischenspeichern, Daten- und Wetterabrufe immer live */
-const VERSION = "fb-v13";
+const VERSION = "fb-v14";
 const SHELL = ["./", "index.html", "style.css", "core.js", "app.js", "predict.js", "druck.js", "config.js", "spots-nl.js", "spots-nl-abgelegen.js", "manifest.webmanifest", "icons/icon-192.png", "img/titelbild.jpg"];
 const CDN = [
   "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css",
