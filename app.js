@@ -379,6 +379,7 @@
     renderResearch(); renderFar();
     MAP.on("contextmenu", e => { setAddMode(false); openPlan(null, e.latlng); });
     MAP.on("click", e => { if (addMode) { setAddMode(false); openPlan(null, e.latlng); } });
+    if (window.FBDRUCK) window.FBDRUCK.attach(MAP);
     renderMap(); fitMap(); drawDraft(); visRefresh();
   }
 
@@ -707,7 +708,7 @@
     $("dataInfo").textContent = `${D.spots.length} Spots · ${D.sessions.filter(s => s.date).length} Sessions · ${D.catches.length} Einträge auf diesem Gerät${Q.length ? ` · ${Q.length} noch nicht synchronisiert` : ""}.`;
     $("tackleBody").innerHTML = F.TACKLE.map(t => `<tr><td><b>${t[0]}</b></td><td>${esc(t[1])}</td></tr>`).join("");
   }
-  function render() { fillSelects(); renderStatus(); renderSession(); renderMap(); renderAnalysis(); renderBook(); setSync(); }
+  function render() { fillSelects(); renderStatus(); renderSession(); renderMap(); renderAnalysis(); renderBook(); setSync(); if (window.FBDRUCK) window.FBDRUCK.refresh(); }
 
   /* ================= Reiter ================= */
   function showTab(v) {
@@ -752,5 +753,5 @@
   setInterval(() => { if (activeSession()) renderSession(); }, 30000);
   initAuth().catch(e => setSync("Anmeldung: " + e.message)).finally(() => { if (navigator.onLine) setTimeout(() => backfill(false), 1500); });
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => { });
-  window.FBAPP = { D, render, importData, showTab, get Q() { return Q; } };
+  window.FBAPP = { D, render, importData, showTab, get Q() { return Q; }, get addMode() { return addMode; } };
 })();

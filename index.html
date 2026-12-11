@@ -9,7 +9,7 @@
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
 <header class="appbar">
@@ -119,9 +119,42 @@
         <button data-l="both" aria-pressed="true">Alles</button><button data-l="catch" aria-pressed="false">Fangplätze</button><button data-l="plan" aria-pressed="false">Planung</button>
       </div>
       <button class="btn small" id="btnPlanAdd" aria-pressed="false">+ Stelle planen</button>
+      <button class="btn small" id="btnDruck" aria-pressed="false">Luftdruck</button>
     </div>
     <p class="hint" id="planHint">Lange auf die Karte drücken oder „+ Stelle planen“ antippen, um eine Stelle zu markieren, an der du angeln willst.</p>
     <div id="map" role="region" aria-label="Karte mit Fangplätzen und geplanten Stellen"></div>
+    <div class="card hidden" id="druckCard">
+      <div class="row-between"><h2>Luftdruck-Ampel</h2><button class="btn small" id="drReload">Neu laden</button></div>
+      <div class="controls">
+        <div class="seg" id="drDays" role="group" aria-label="Zeitraum"><button data-d="3" aria-pressed="true">3 Tage</button><button data-d="5" aria-pressed="false">5 Tage</button><button data-d="7" aria-pressed="false">7 Tage</button></div>
+        <div class="seg" id="drMode" role="group" aria-label="Bewertung"><button data-m="stab" aria-pressed="true">Stabilität</button><button data-m="Zander" aria-pressed="false">Zander</button><button data-m="Hecht" aria-pressed="false">Hecht</button><button data-m="Barsch" aria-pressed="false">Barsch</button></div>
+      </div>
+      <div><div class="dr-bar"></div><div class="dr-lbl"><span id="drLegL">wechselhaft</span><span>neutral</span><span id="drLegR">ruhig</span></div></div>
+      <p class="hint" id="drStatus" aria-live="polite"></p>
+      <div id="drPoint"></div>
+      <p class="hint" id="drOwn"></p>
+      <div class="dr-info">
+        <details data-m="stab"><summary>Wie wird Stabilität bewertet?</summary>
+          <p>Drei Teile, jeweils über den gewählten Zeitraum: <b>Tempo</b> (40 %) ist die stärkste Änderung in 3 Stunden, ab 3 hPa/3 h gibt es die volle Punktzahl. <b>Spanne</b> (30 %) ist höchster minus tiefster Druck, voll ab 20 hPa. <b>Hin und Her</b> (30 %) ist die Summe der Tagesänderungen minus der Nettoänderung: ein gleichmäßiger Fall zählt nicht, Fallen und wieder Steigen schon. Grün heißt ruhig, rot wechselhaft.</p>
+        </details>
+        <details data-m="Zander"><summary>Zander: Welche Druckphase ist gut?</summary>
+          <p><b>Günstig:</b> stabile Lage oder langsam fallender Druck (etwa 0,3 bis 1,5 hPa in 3 h), wie er vor einer Front mit Bewölkung kommt. Zander jagen gern bei wenig Licht, trübes Wetter passt dazu.</p>
+          <p><b>Ungünstig:</b> der kräftige Druckanstieg nach einer Kaltfront (mehr als 3–5 hPa in 24 h) mit klarem Himmel, sehr schnelle Stürze bei Sturm (über 8 hPa in 24 h) und ein festes, klares Hoch über 1028 hPa.</p>
+          <p class="hint">Belege: Für Zander gibt es kaum Studien zum Luftdruck. Die Regeln stammen aus Anglererfahrung, auch beim verwandten Walleye. In der YPC-Bank-Auswertung waren die Fische bei Druckwechsel plus Hitze träge.</p>
+        </details>
+        <details data-m="Hecht"><summary>Hecht: Welche Druckphase ist gut?</summary>
+          <p><b>Günstig:</b> tiefer und fallender Druck, also das Wetter vor und in einem Tief, gern mit Wind und Kälte.</p>
+          <p><b>Ungünstig:</b> der starke Anstieg nach der Front und ein festes Hoch mit Sonne und Windstille.</p>
+          <p class="hint">Belege: Am besten der drei Arten untersucht. Eine norwegische Studie (Røste 2020) fand höhere Fangchancen bei niedrigem Luftdruck und kaltem Wetter. Kuparinen u. a. (2010, Berlin) fanden mehr Hechte bei niedriger Temperatur, viel Wind, Dämmerung und um Neu- und Vollmond. Wind und Bewölkung passen zum „Hechtwetter“ aus der YPC-Auswertung.</p>
+        </details>
+        <details data-m="Barsch"><summary>Barsch: Welche Druckphase ist gut?</summary>
+          <p><b>Günstig:</b> mehrere Tage stabile Lage, egal ob hoch oder etwas tiefer. Barsche jagen stark nach Sicht und brauchen Konstanz.</p>
+          <p><b>Ungünstig:</b> große Schwankungen in 24 h, vor allem der Anstieg nach einer Kaltfront. Dann stehen sie oft tief und eng.</p>
+          <p class="hint">Belege: Faustregel aus Anglererfahrung. Studien zu Barsch-Fängen finden vor allem Einflüsse von Jahreszeit, Temperatur und Anglerverhalten, kaum vom Luftdruck.</p>
+        </details>
+        <p class="hint">Wichtig: Der Luftdruck zeigt vor allem die Wetterlage an (Licht, Wind, Temperatur, Front). Ob der Druck selbst die Fische beeinflusst, ist umstritten. Die Werte sind deshalb Faustregeln. Mit deinen eigenen Fängen kann man sie später prüfen und die Gewichte anpassen.</p>
+      </div>
+    </div>
     <p class="hint" id="visHint" aria-live="polite"></p>
     <div class="legend">
       <span><i style="background:var(--accent-soft)"></i>Ø unter 18 cm</span>
@@ -272,11 +305,12 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="config.js?v=12"></script>
-<script src="core.js?v=12"></script>
-<script src="spots-nl.js?v=12"></script>
-<script src="spots-nl-abgelegen.js?v=12"></script>
-<script src="app.js?v=12"></script>
-<script src="predict.js?v=12"></script>
+<script src="config.js?v=13"></script>
+<script src="core.js?v=13"></script>
+<script src="spots-nl.js?v=13"></script>
+<script src="spots-nl-abgelegen.js?v=13"></script>
+<script src="app.js?v=13"></script>
+<script src="predict.js?v=13"></script>
+<script src="druck.js?v=13"></script>
 </body>
 </html>
